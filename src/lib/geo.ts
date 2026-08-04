@@ -59,3 +59,50 @@ export function getCurrentPosition(): Promise<{ lat: number; lng: number; label:
     );
   });
 }
+
+export interface MapLocation {
+  lat: number;
+  lng: number;
+  label: string;
+}
+
+interface NominatimResult {
+  lat: string;
+  lon: string;
+  display_name: string;
+}
+
+export async function geocodeZip(zip: string): Promise<MapLocation> {
+  const params = new URLSearchParams({
+    postalcode: zip,
+    country: "United States",
+    countrycodes: "us",
+    format: "json",
+    limit: "1",
+  });
+
+  const response = await fetch(
+    `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+    {
+      headers: {
+        Accept: "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Could not search that ZIP code.");
+  }
+
+  const results = (await response.json()) as NominatimResult[];
+
+  if (results.length === 0) {
+    throw new Error("ZIP code not found.");
+  }
+
+  return {
+    lat: Number(results[0].lat),
+    lng: Number(results[0].lon),
+    label: results[0].display_name,
+  };
+}

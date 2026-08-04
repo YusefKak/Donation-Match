@@ -6,7 +6,12 @@ import { OrgCard } from "../components/OrgCard";
 import { OrgCardSkeleton } from "../components/Skeletons";
 import { EmptyState } from "../components/EmptyState";
 import { MapView } from "../components/MapView";
-import { lookupZip, getCurrentPosition, distanceMiles } from "../lib/geo";
+import {
+  lookupZip,
+  geocodeZip,
+  getCurrentPosition,
+  distanceMiles,
+} from "../lib/geo";
 import { extractCategories, explainMatch } from "../lib/gemini";
 import { scoreOrganization } from "../lib/matching";
 import { useToast } from "../hooks/useToast";
@@ -18,15 +23,14 @@ import {
   type MatchResult,
 } from "../types";
 
-const [organizations, setOrganizations] =
-  useState<Organization[]>([]);
 
 const ALL_CATEGORIES = Object.keys(CATEGORY_META) as DonationCategory[];
 type SortMode = "match" | "distance";
 
 export function FindOrganizations() {
   const { push } = useToast();
-
+  const [organizations, setOrganizations] =
+  useState<Organization[]>([]);
   const [zip, setZip] = useState("");
   const [center, setCenter] = useState(lookupZip("94538"));
   const [locating, setLocating] = useState(false);
@@ -50,32 +54,69 @@ export function FindOrganizations() {
     );
   }
 
-  async function handleUseCurrentLocation() {
-    setLocating(true);
-    try {
-      const loc = await getCurrentPosition();
-      setCenter(loc);
-      setZip("");
-      push({ title: "Location updated", description: "Using your current location.", variant: "success" });
-    } catch {
-      push({
-        title: "Couldn't get your location",
-        description: "Check browser permissions, or search by ZIP instead.",
-        variant: "error",
-      });
-    } finally {
-      setLocating(false);
-    }
+  async function handleZipSearch() {
+  const cleanedZip = zip.trim();
+
+  if (!/^\d{5}$/.test(cleanedZip)) {
+    push({
+      title: "Enter a valid ZIP code",
+      description: "Enter 5 digits, such as 92704.",
+      variant: "error",
+    });
+    return;
   }
 
-  function handleZipSearch() {
-    if (!/^\d{5}$/.test(zip.trim())) {
-      push({ title: "Enter a valid ZIP code", description: "5 digits, e.g. 94538.", variant: "error" });
-      return;
-    }
-    setCenter(lookupZip(zip.trim()));
-    push({ title: "Location updated", description: `Searching near ${lookupZip(zip.trim()).label}.`, variant: "success" });
+  setLocating(true);
+
+  try {
+    const location = await geocodeZip(cleanedZip);
+
+    setCenter(location);
+    setMatches(null);
+    setHasSearched(false);
+
+    push({
+      title: "Location updated",
+      description: `Searching near ${location.label}.`,
+      variant: "success",
+    });
+  } catch (error) {
+    push({
+      title: "ZIP code not found",
+      description:
+        error instanceof Error
+          ? error.message
+          : "Try another ZIP code.",
+      variant: "error",
+    });
+  } finally {
+    setLocating(false);
   }
+}
+
+async function handleUseCurrentLocation() {
+  setLocating(true);
+
+  try {
+    const loc = await getCurrentPosition();
+    setCenter(loc);
+    setZip("");
+
+    push({
+      title: "Location updated",
+      description: "Using your current location.",
+      variant: "success",
+    });
+  } catch {
+    push({
+      title: "Couldn't get your location",
+      description: "Check browser permissions, or search by ZIP instead.",
+      variant: "error",
+    });
+  } finally {
+    setLocating(false);
+  }
+}
 
   async function handleFindMatch() {
     const liveOrganizations =
