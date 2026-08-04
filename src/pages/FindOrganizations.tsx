@@ -6,12 +6,20 @@ import { OrgCard } from "../components/OrgCard";
 import { OrgCardSkeleton } from "../components/Skeletons";
 import { EmptyState } from "../components/EmptyState";
 import { MapView } from "../components/MapView";
-import { organizations } from "../data/organizations";
-import { CATEGORY_META, type DonationCategory, type MatchResult } from "../types";
 import { lookupZip, getCurrentPosition, distanceMiles } from "../lib/geo";
 import { extractCategories, explainMatch } from "../lib/gemini";
 import { scoreOrganization } from "../lib/matching";
 import { useToast } from "../hooks/useToast";
+import { findNearbyOrganizations } from "../lib/openStreetMap";
+import type { Organization } from "../types";
+import {
+  CATEGORY_META,
+  type DonationCategory,
+  type MatchResult,
+} from "../types";
+
+const [organizations, setOrganizations] =
+  useState<Organization[]>([]);
 
 const ALL_CATEGORIES = Object.keys(CATEGORY_META) as DonationCategory[];
 type SortMode = "match" | "distance";
@@ -70,6 +78,13 @@ export function FindOrganizations() {
   }
 
   async function handleFindMatch() {
+    const liveOrganizations =
+  await findNearbyOrganizations(
+    center.lat,
+    center.lng
+  );
+
+setOrganizations(liveOrganizations);
     if (selectedCategories.length === 0 && !itemsText.trim()) {
       push({
         title: "Tell us what you're donating",
@@ -91,8 +106,7 @@ export function FindOrganizations() {
         new Set([...selectedCategories, ...extracted.categories])
       );
 
-      const scored = organizations.map((org) => {
-        const dist = distanceMiles(center, org);
+const scored = liveOrganizations.map((org) => {        const dist = distanceMiles(center, org);
         const { score, matchedCategories } = scoreOrganization(org, userCategories, dist);
         return { org, dist, score, matchedCategories };
       });
